@@ -48,11 +48,38 @@ for f in glob.glob(root + '/*.html'):
 CHEV = ('<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" '
         'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>')
 CHEV_DOWN = CHEV.replace('<path', '<path transform="rotate(90 6 6)"')
+# GT32_OPEN_DEPTH: 4 = GT32U2086 SDK > User Guide > PART > chapters visible. 5 would also show the sections.
+NAV_OPEN = r'''/* GT32U2086: open the left menu down to the chapters when a page loads */
+var gt32NavObj = null, gt32NavOpened = false, GT32_OPEN_DEPTH = 4;
+function gt32OpenTree(node, depth)
+{
+  if (!node || depth <= 0 || !node.childrenData) return;
+  if (typeof(node.childrenData) === 'string') {
+    var v = node.childrenData;
+    getScript(node.relpath + v, function() { node.childrenData = getData(v); gt32OpenTree(node, depth); });
+    return;
+  }
+  if (!node.childrenVisited) getNode(gt32NavObj, node);
+  $(node.getChildrenUL()).css({'display':'block'});
+  if (node.plus_img) node.plus_img.innerHTML = arrowDown;
+  node.expanded = true;
+  for (var i in node.children) gt32OpenTree(node.children[i], depth - 1);
+}
+
+'''
 p = os.path.join(root, 'navtree.js')
 if os.path.exists(p):
     s = open(p, encoding='utf-8').read()
     s = s.replace("var arrowDown = '&#9660;';", "var arrowDown = '" + CHEV_DOWN + "';")
     s = s.replace("var arrowRight = '&#9658;';", "var arrowRight = '" + CHEV + "';")
+    # menu opens showing every PART and its chapters (chapters stay closed); runs once per page
+    if 'gt32OpenTree' not in s:
+        s = s.replace("  o.node.plus_img.innerHTML = arrowRight;\n",
+                      "  o.node.plus_img.innerHTML = arrowRight;\n  gt32NavObj = o;\n", 1)
+        s = s.replace("function selectAndHighlight(hash,n)\n{\n",
+                      "function selectAndHighlight(hash,n)\n{\n"
+                      "  if (gt32NavObj && !gt32NavOpened) { gt32NavOpened = true; gt32OpenTree(gt32NavObj.node, GT32_OPEN_DEPTH); }\n", 1)
+        s = s.replace("function selectAndHighlight(hash,n)\n", NAV_OPEN + "function selectAndHighlight(hash,n)\n", 1)
     open(p, 'w', encoding='utf-8').write(s)
 p = os.path.join(root, 'navtreedata.js')
 if os.path.exists(p):

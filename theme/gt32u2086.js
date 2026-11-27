@@ -2,12 +2,12 @@
    1. "Copy" button on every code block
    2. Breadcrumb bar above the page title (GT32U2086 SDK › User Guide › Part n › Chapter n)
    3. Contents cards (home page: one card per PART; PART pages: one card per chapter)
-      - more than 5 text lines: the list is cut at 5 lines and a chevron button shows the rest
+      - all cards have the same height; the list box shows 3 items and scrolls for the rest
+        (number of items: --gt32u2086-card-rows in theme/gt32u2086.css)
       - "Read All" opens the PART / chapter page */
 (function () {
   var CHEVRON = '<svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true">' +
     '<path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  var MAX_LINES = 5;
 
   /* current page file name; works with ".../ch01.html" and with hosts that drop ".html" (".../ch01") */
   function pageName() {
@@ -109,24 +109,10 @@
 
         var foot = document.createElement('div');
         foot.className = 'gt32u2086-card-foot';
-        var more = document.createElement('button');
-        more.type = 'button';
-        more.className = 'gt32u2086-card-more';
-        more.setAttribute('aria-expanded', 'false');
-        more.setAttribute('aria-label', 'Show all items');
-        more.innerHTML = CHEVRON;
-        more.hidden = true;
-        more.addEventListener('click', function () {
-          var open = card.classList.toggle('open');
-          more.setAttribute('aria-expanded', open ? 'true' : 'false');
-          more.setAttribute('aria-label', open ? 'Show fewer items' : 'Show all items');
-          clip(card);
-        });
         var read = document.createElement('a');
         read.className = 'gt32u2086-read-all';
         read.href = link.getAttribute('href');
         read.textContent = 'Read All';
-        foot.appendChild(more);
         foot.appendChild(read);
         card.appendChild(foot);
         grid.appendChild(card);
@@ -134,38 +120,40 @@
       ul.parentNode.insertBefore(grid, ul);
       ul.hidden = true;
     });
-    clipAll();
-    window.addEventListener('resize', clipAll);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(clipAll);
-  }
-
-  /* cut the list after MAX_LINES lines of text (a two-line item counts as two lines) */
-  function clip(card) {
-    var box = card.querySelector('.gt32u2086-card-items');
-    var btn = card.querySelector('.gt32u2086-card-more');
-    var items = box.children;
-    box.style.maxHeight = 'none';
-    if (!items.length) { btn.hidden = true; card.classList.remove('has-more'); return; }
-    var lh = parseFloat(getComputedStyle(items[0]).lineHeight) || 18;
-    var top0 = box.getBoundingClientRect().top;
-    var used = 0, cut = null, total = 0;
-    for (var i = 0; i < items.length; i++) {
-      var r = items[i].getBoundingClientRect();
-      var n = Math.max(1, Math.round(r.height / lh));
-      total += n;
-      if (cut === null && used + n > MAX_LINES) {
-        cut = (r.top - top0) + (MAX_LINES - used) * lh;
-      }
-      used += n;
+    var grids = document.querySelectorAll('.gt32u2086-card-grid');
+    grids.forEach(sizeGrid);
+    // re-measure whenever the grid width changes (window resize, left menu dragged, fonts loaded)
+    if (window.ResizeObserver) {
+      var ro = new ResizeObserver(function (entries) {
+        entries.forEach(function (e) {
+          var w = Math.round(e.contentRect.width);
+          if (e.target.gt32Width !== w) { e.target.gt32Width = w; sizeGrid(e.target); }
+        });
+      });
+      grids.forEach(function (g) { ro.observe(g); });
     }
-    var hasMore = total > MAX_LINES;
-    btn.hidden = !hasMore;
-    card.classList.toggle('has-more', hasMore);
-    if (hasMore && !card.classList.contains('open')) box.style.maxHeight = Math.round(cut) + 'px';
+    var again = function () { grids.forEach(sizeGrid); };
+    window.addEventListener('load', again);
+    window.addEventListener('resize', again);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(again);
   }
 
-  function clipAll() {
-    document.querySelectorAll('.gt32u2086-card').forEach(clip);
+  /* every list box in a grid gets the same height: enough for the first N items of the longest card
+     (N = --gt32u2086-card-rows in theme/gt32u2086.css); longer lists scroll */
+  function sizeGrid(grid) {
+    var boxes = grid.querySelectorAll('.gt32u2086-card-items');
+    if (!boxes.length) return;
+    var rows = parseInt(getComputedStyle(boxes[0]).getPropertyValue('--gt32u2086-card-rows'), 10) || 3;
+    var tallest = 0;
+    boxes.forEach(function (box) {
+      var items = box.children;
+      var n = Math.min(rows, items.length);
+      if (!n) return;
+      var top = items[0].getBoundingClientRect().top;
+      var bottom = items[n - 1].getBoundingClientRect().bottom;
+      tallest = Math.max(tallest, Math.ceil(bottom - top));
+    });
+    if (tallest) boxes.forEach(function (box) { box.style.height = tallest + 'px'; });
   }
 
   // ---------------------------------------------------------------- 4. header lockup
